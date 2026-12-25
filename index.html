@@ -89,9 +89,36 @@
   .gameRules h3{color:#ffd6e0;margin-bottom:6px;text-align:center}
   .gameRules b{color:#ffd6e0}
 
-  .comeBack{font-size:.95rem;line-height:1.6;opacity:.95;margin-top:10px;padding:10px;
-    background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);border-radius:14px}
-  .comeBack b{color:#ffd6e0}
+  .photoHunt{background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.22);
+    border-radius:16px;padding:16px;margin-bottom:12px;text-align:left;font-size:.95rem;line-height:1.65}
+  .photoHunt h3{color:#ffd6e0;margin-bottom:8px;text-align:center}
+  .photoHunt ol{padding-left:20px}
+  .photoHunt li{margin-bottom:6px}
+
+  .morse{font-family:ui-monospace,monospace;letter-spacing:2px;font-size:1.05rem;
+    background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.22);
+    border-radius:14px;padding:14px;margin-bottom:10px;word-break:break-word;line-height:1.7}
+
+  .goldenCard{margin:12px auto;padding:22px 18px;border-radius:24px;position:relative;
+    background:linear-gradient(160deg,#f7f7fa,#e6e8f0 55%,#d6d9e6);
+    color:#1d1d1f;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.45);
+    border:1px solid rgba(255,255,255,.7);
+    transform:scale(.6) rotate(-4deg);opacity:0;
+    transition:transform .7s cubic-bezier(.22,1,.36,1),opacity .5s ease}
+  .goldenCard.show{transform:scale(1) rotate(0);opacity:1}
+  .goldenCard .logo{display:inline-block;padding:6px 14px;border-radius:999px;
+    background:linear-gradient(135deg,#f5d36a,#c79a1e);color:#3a2a00;font-weight:800;
+    font-size:.85rem;letter-spacing:.4px;margin-bottom:10px;
+    box-shadow:0 4px 12px rgba(199,154,30,.5)}
+  .goldenCard h2{font-size:1.25rem;margin-bottom:6px;color:#1d1d1f}
+  .goldenCard p{font-size:.92rem;color:#3a3a3c;margin-bottom:0;opacity:1}
+  .goldenCard .giftBig{font-size:3rem;margin:6px 0 2px;animation:pulse 1.4s infinite}
+  @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+
+  .finalText{font-size:.98rem;line-height:1.65;opacity:.95;margin:12px 0 4px;
+    padding:14px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);
+    border-radius:16px}
+  .finalText b{color:#ffd6e0}
 </style>
 </head>
 <body>
@@ -101,8 +128,9 @@
     <h1>7 дней до нас ❤️</h1>
     <p>Мы не виделись <b>4 месяца</b>. Я учился в Китае, ты — здесь. Ты очень много значишь для меня.</p>
     <div class="rules"><h3>Как это работает</h3><ul>
-      <li>7 дней, 7 заданий.</li>
+      <li>Каждый день <b>в 3:00 по Москве</b> открывается новое задание.</li>
       <li>За успех — <b>кусочек пазла</b>.</li>
+      <li>Через 7 дней пазл соберётся.</li>
       <li>В конце — <b>приз</b> 🎁</li>
     </ul></div>
     <button class="btn" onclick="start()">Понятно, начинаем</button>
@@ -117,10 +145,9 @@
 
   <div id="scrEnd" class="hidden">
     <h1>💖 Пазл собран!</h1>
-    <p>Вот что тебя ждёт:</p>
     <div class="pz"><div id="pzFinal"></div></div>
-    <div class="gift">🎁 Твой подарок: [впиши]</div>
-    <p>Покажи этот экран мне — и получишь всё лично.</p>
+    <div class="finalText">Зай, за время на расстоянии я понял, как много ты значишь для меня. <b>Безумно люблю тебя</b>. Я надеюсь, что смогу разделять с тобой лучшие моменты моей жизни ❤️</div>
+    <div id="giftSlot"></div>
   </div>
 </div>
 
@@ -134,6 +161,15 @@ const IMG='data:image/svg+xml;utf8,'+encodeURIComponent(`
 <text x="150" y="160" font-size="80" text-anchor="middle" fill="#fff">🎁</text>
 <text x="150" y="220" font-size="20" text-anchor="middle" fill="#fff" font-family="Arial">Твой подарок</text>
 </svg>`);
+
+/* === ДАТА: старт 25.12.2026, каждый день в 03:00 по Москве === */
+const START = new Date('2026-12-25T03:00:00+03:00').getTime();
+const DAY_MS = 24*60*60*1000;
+function dayIndex(){
+  const now = Date.now();
+  if(now < START) return -1;
+  return Math.min(Math.floor((now - START)/DAY_MS), 6);
+}
 
 let AC;
 const tone=(f,d,t='sine',v=.07)=>{
@@ -160,8 +196,8 @@ const Q=[
     {q:'Первое сообщение в нашем чате?',o:['ОНИ ИЛИОИКМ','Привет, познакомимся?','Приходите к нам','Ты идиот или кто'],c:0}
   ]},
   {t:'lock'},
-  {t:'text'},
-  {t:'q',qs:[{q:'Вопрос 4',o:['Правильно','Нет','Нет','Нет'],c:0}]},
+  {t:'morse'},
+  {t:'photohunt'},
   {t:'catch'},
   {t:'gift',film:'Извне (From)',season:'1 сезон, 10 серия',time:'18:11'},
   {t:'lock',gold:true,final:true}
@@ -249,7 +285,8 @@ function ask(){
   const q=Q[day];
   const title = q.qs?q.qs[0].q :
     q.t==='lock'?(q.final?'Финальный замок ❤️':'Замок на мосту влюблённых ❤️') :
-    q.t==='text'?'Напиши, как ты меня называешь ❤️' :
+    q.t==='morse'?'Расшифруй фразу ❤️' :
+    q.t==='photohunt'?'Фотоохота ❤️' :
     q.t==='gift'?'Подарок за 6-й день 🎁' :
     q.t==='catch'?'Поймай сердечки ❤️' : 'Финальная коробка ❤️';
   $('qText').textContent=`${title} (${day+1}/${N})`;
@@ -257,7 +294,8 @@ function ask(){
   const s=$('stage'); s.innerHTML='';
   if(q.t==='q') quiz(s,q);
   else if(q.t==='lock') lock(s, q.gold, q.final);
-  else if(q.t==='text') text(s);
+  else if(q.t==='morse') morse(s);
+  else if(q.t==='photohunt') photoHunt(s);
   else if(q.t==='catch') catchIntro(s);
   else gift(s,q);
 }
@@ -287,14 +325,56 @@ function quiz(s,q){
   })();
 }
 
-function text(s){
-  const inp=document.createElement('input');inp.className='inp';inp.placeholder='Напиши что угодно...';
+/* День 3: Морзе */
+function morse(s){
+  const code='... -.-- / -- -. --- --. --- / ..- -- -. .. - / .- / -.. ..- / --. .-.. ..- .--. .. -';
+  const box=document.createElement('div');
+  box.className='morse';
+  box.textContent=code;
+  const hint=document.createElement('div');
+  hint.style.cssText='font-size:.9rem;opacity:.9;margin-bottom:10px';
+  hint.textContent='Расшифруй фразу и введи её (можно без знаков и заглавных):';
+  const inp=document.createElement('input');
+  inp.className='inp';
+  inp.placeholder='Введи расшифровку...';
+  const btn=document.createElement('button');
+  btn.className='btn'; btn.textContent='Проверить';
+  btn.onclick=()=>{
+    const v=inp.value.toLowerCase().replace(/[^а-яa-z\s]/g,'').replace(/\s+/g,' ').trim();
+    const ok = v.includes('сю') && v.includes('умн') && v.includes('ду') && v.includes('глуп');
+    if(ok){
+      inp.disabled=btn.disabled=true;
+      $('note').textContent='Верно! ❤️';
+      win();
+    }else{
+      $('note').textContent='Пока не то. Попробуй ещё раз ❤️';
+    }
+  };
+  s.append(box,hint,inp,btn);
+}
+
+function photoHunt(s){
+  const box=document.createElement('div');
+  box.className='photoHunt';
+  box.innerHTML=`<h3>Фотоохота ❤️</h3>
+    <div style="margin-bottom:8px">В течение дня пришли мне:</div>
+    <ol>
+      <li>Нашу фотку, которая тебе нравится больше всего</li>
+      <li>Фотку с нашего самого милого дня</li>
+      <li>Себя в самом красивом луке</li>
+      <li>Селфи с сердечком</li>
+      <li>Что-нибудь розовое</li>
+    </ol>
+    <div style="margin-top:10px;opacity:.9">Когда я подтвержу, что всё получил — введи секретное слово 👇</div>`;
+  const inp=document.createElement('input');inp.className='inp';inp.placeholder='Секретное слово...';
   const btn=document.createElement('button');btn.className='btn';btn.textContent='Проверить';
   btn.onclick=()=>{
-    if(!inp.value.trim())return $('note').textContent='Напиши хоть что-нибудь ❤️';
-    inp.disabled=btn.disabled=true;win();
+    const v=inp.value.toLowerCase().replace(/\s+/g,'');
+    if(v==='ду+сю'){
+      inp.disabled=btn.disabled=true;win();
+    }else $('note').textContent='Пока не то ❤️';
   };
-  s.append(inp,btn);
+  s.append(box,inp,btn);
 }
 
 function gift(s,q){
@@ -484,7 +564,47 @@ function finish(){
   $('scrEnd').classList.remove('hidden');
   build($('pzFinal'),R.map((_,i)=>i));
   pieceSnd();
+
+  const slot=$('giftSlot');
+  slot.innerHTML='';
+  const btn=document.createElement('button');
+  btn.className='btn';
+  btn.textContent='Открыть подарок 🎁';
+  btn.onclick=()=>{
+    btn.disabled=true;
+    open();
+    const card=document.createElement('div');
+    card.className='goldenCard';
+    card.innerHTML=`
+      <div class="logo">ЗОЛОТОЕ ЯБЛОКО</div>
+      <div class="giftBig">🎁</div>
+      <h2>Твой подарок — карта в «Золотое Яблоко»</h2>
+      <p>Покажи этот экран мне — и получишь всё лично ❤️</p>`;
+    slot.appendChild(card);
+    setTimeout(()=>card.classList.add('show'),50);
+    pieceSnd();
+  };
+  slot.appendChild(btn);
 }
+
+/* === СТАРТ: только сегодняшний день по дате МСК === */
+function boot(){
+  const d = dayIndex();
+  if(d === -1){
+    $('scrRules').classList.add('hidden');
+    $('scrQuiz').classList.remove('hidden');
+    $('qText').textContent='Ещё не время ❤️';
+    $('stage').innerHTML='<div class="gameRules">Возвращайся <b>25 декабря в 3:00 по Москве</b> ❤️</div>';
+    return;
+  }
+  day = d;
+  $('scrRules').classList.add('hidden');
+  $('scrQuiz').classList.remove('hidden');
+  build($('pzGrid'), []);
+  ask();
+}
+
+function start(){ boot(); }
 </script>
 </body>
 </html>
