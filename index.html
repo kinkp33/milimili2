@@ -279,8 +279,6 @@ const fly=k=>{
 };
 
 const $=id=>document.getElementById(id);
-function start(){$('scrRules').classList.add('hidden');$('scrQuiz').classList.remove('hidden');day=0;build($('pzGrid'),[]);ask();}
-
 function ask(){
   const q=Q[day];
   const title = q.qs?q.qs[0].q :
@@ -543,20 +541,22 @@ function lock(s, gold=false, final=false){
 }
 
 function win(){
+  if(!completedDays.includes(day)){
+    completedDays.push(day);
+    saveProgress();
+  }
   $('note').textContent='День пройден! ❤️';
   const s=$('stage'); s.innerHTML='';
   fly(day);
-  const next=day+1;
-  const btn=document.createElement('button');
-  btn.className='btn';
-  if(next>=N){
+  if(day===N-1){
+    const btn=document.createElement('button');
+    btn.className='btn';
     btn.textContent='Смотреть финал ❤️';
     btn.onclick=()=>finish();
+    s.appendChild(btn);
   }else{
-    btn.textContent='Следующий день ❤️';
-    btn.onclick=()=>{ day=next; ask(); };
+    showWaiting();
   }
-  s.appendChild(btn);
 }
 
 function finish(){
@@ -587,21 +587,70 @@ function finish(){
   slot.appendChild(btn);
 }
 
-/* === СТАРТ: только сегодняшний день по дате МСК === */
-function boot(){
-  const d = dayIndex();
-  if(d === -1){
-    $('scrRules').classList.add('hidden');
-    $('scrQuiz').classList.remove('hidden');
-    $('qText').textContent='Ещё не время ❤️';
-    $('stage').innerHTML='<div class="gameRules">Возвращайся <b>25 декабря в 3:00 по Москве</b> ❤️</div>';
-    return;
+/* === РАСПИСАНИЕ: новый день открывается ежедневно в 03:00 по Москве === */
+const PROGRESS_KEY='sevenDaysLoveProgress_v1';
+let completedDays=[];
+let scheduleTimer=null;
+
+function loadProgress(){
+  try{
+    const saved=JSON.parse(localStorage.getItem(PROGRESS_KEY)||'[]');
+    completedDays=Array.isArray(saved)
+      ? [...new Set(saved.filter(n=>Number.isInteger(n)&&n>=0&&n<N))]
+      : [];
+  }catch(e){ completedDays=[]; }
+}
+function saveProgress(){
+  try{ localStorage.setItem(PROGRESS_KEY,JSON.stringify(completedDays)); }
+  catch(e){ /* Если хранилище недоступно, игра продолжит работать в этой вкладке. */ }
+}
+function showWaiting(){
+  const next=day+1;
+  $('note').textContent='День пройден! ❤️';
+  $('qText').textContent=next<N
+    ? `День ${day+1} из ${N} пройден ❤️`
+    : 'Все дни пройдены ❤️';
+  $('stage').innerHTML='';
+  const info=document.createElement('div');
+  info.className='gameRules';
+  info.innerHTML=next<N
+    ? `Ты всё сделала на сегодня ❤️<br>Следующий день откроется <b>завтра в 03:00 по Москве</b>.` 
+    : 'Все семь дней пройдены. Можно открыть финал ❤️';
+  $('stage').appendChild(info);
+  if(next>=N){
+    const btn=document.createElement('button');
+    btn.className='btn';btn.textContent='Смотреть финал ❤️';
+    btn.onclick=()=>finish();$('stage').appendChild(btn);
   }
-  day = d;
+}
+function checkSchedule(){
+  const available=dayIndex();
+  if(available<0)return;
+  if(day<available){
+    day=available;
+    if(completedDays.includes(day)) showWaiting();
+    else ask();
+  }
+}
+function boot(){
+  loadProgress();
   $('scrRules').classList.add('hidden');
   $('scrQuiz').classList.remove('hidden');
-  build($('pzGrid'), []);
-  ask();
+  build($('pzGrid'),completedDays);
+  const available=dayIndex();
+  if(available===-1){
+    day=-1;
+    $('qText').textContent='Ещё не время ❤️';
+    $('stage').innerHTML='<div class="gameRules">Возвращайся <b>25 декабря в 3:00 по Москве</b> ❤️</div>';
+  }else{
+    day=available;
+    if(completedDays.includes(day)){
+      if(day===N-1) finish();
+      else showWaiting();
+    }else ask();
+  }
+  if(scheduleTimer)clearInterval(scheduleTimer);
+  scheduleTimer=setInterval(checkSchedule,5000);
 }
 
 function start(){ boot(); }
