@@ -120,6 +120,7 @@ const IMG='data:image/svg+xml;utf8,'+encodeURIComponent(`
 /* === ДАТА: старт 25.12.2026, каждый день в 03:00 по Москве === */
 const START = new Date('2026-12-25T03:00:00+03:00').getTime();
 const DAY_MS = 24*60*60*1000;
+
 function dayIndex(){
   const now = Date.now();
   if(now < START) return -1;
@@ -157,15 +158,39 @@ const Q=[
   {t:'gift',film:'Извне (From)',season:'1 сезон, 10 серия',time:'18:11'},
   {t:'lock',gold:true,final:true}
 ];
+
 const N=Q.length;
 let day=0;
+
+/* Сохранение пройденных дней в этом браузере */
+const PROGRESS_KEY='sevenDaysLoveProgress_v2';
+let completedDays=[];
+
+function loadProgress(){
+  try{
+    const saved=JSON.parse(localStorage.getItem(PROGRESS_KEY)||'[]');
+    completedDays=Array.isArray(saved)
+      ? [...new Set(saved.filter(n=>Number.isInteger(n)&&n>=0&&n<N))].sort((a,b)=>a-b)
+      : [];
+  }catch(e){ completedDays=[]; }
+}
+
+function saveProgress(){
+  try{
+    localStorage.setItem(PROGRESS_KEY,JSON.stringify(completedDays));
+  }catch(e){
+    console.warn('Не удалось сохранить прогресс',e);
+  }
+}
 
 /* Пазл */
 const R=[
   {x:0,y:0,w:300,h:100},{x:0,y:100,w:100,h:100},{x:100,y:100,w:100,h:100},
   {x:200,y:100,w:100,h:100},{x:0,y:200,w:100,h:100},{x:100,y:200,w:100,h:100},{x:200,y:200,w:100,h:100}
 ];
+
 const ov=(a,b,c,d)=>Math.max(a,c)<Math.min(b,d);
+
 const edge=(A,B)=>{
   if(Math.abs(A.x+A.w-B.x)<.1||Math.abs(B.x+B.w-A.x)<.1){
     const x=Math.abs(A.x+A.w-B.x)<.1?A.x+A.w:B.x+B.w;
@@ -179,74 +204,161 @@ const edge=(A,B)=>{
   }
   return null;
 };
+
 const E=[];
 R.forEach((A,i)=>R.forEach((B,j)=>{
-  if(j<=i)return; const e=edge(A,B); if(e)E.push({...e,i,j,d:(i+j)%2?-1:1});
+  if(j<=i)return;
+  const e=edge(A,B);
+  if(e)E.push({...e,i,j,d:(i+j)%2?-1:1});
 }));
+
 const side=(k,s)=>{
   const p=R[k];
   const f=(t,v,u)=>E.find(e=>e.t===t&&Math.abs(e.p-v)<.1&&ov(e.a,e.b,u,u+(t==='h'?p.w:p.h)));
   return s==='t'?f('h',p.y,p.x):s==='b'?f('h',p.y+p.h,p.x):s==='l'?f('v',p.x,p.y):f('v',p.x+p.w,p.y);
 };
+
 const P=14;
 const lh=(a,b,y,d)=>`L ${(a+b)/2-P} ${y} C ${(a+b)/2-P} ${y+d*P*1.6} ${(a+b)/2+P} ${y+d*P*1.6} ${(a+b)/2+P} ${y} L ${b} ${y} `;
 const lv=(x,a,b,d)=>`L ${x} ${(a+b)/2-P} C ${x+d*P*1.6} ${(a+b)/2-P} ${x+d*P*1.6} ${(a+b)/2+P} ${x} ${(a+b)/2+P} L ${x} ${b} `;
+
 function path(k){
-  const {x,y,w,h}=R[k]; let d=`M ${x} ${y} `;
-  const t=side(k,'t'); if(t){const f=t.i===k,o=Math.abs(R[t.i].y-t.p)<.1?1:-1;d+=lh(x,x+w,y,(f?t.d:-t.d)*o)}else d+=`L ${x+w} ${y} `;
-  const r=side(k,'r'); if(r){const f=r.i===k,o=Math.abs(R[r.i].x+R[r.i].w-r.p)<.1?1:-1;d+=lv(x+w,y,y+h,(f?r.d:-r.d)*o)}else d+=`L ${x+w} ${y+h} `;
-  const b=side(k,'b'); if(b){const f=b.i===k,o=Math.abs(R[b.i].y-b.p)<.1?1:-1,s=(f?b.d:-b.d)*o,m=x+w/2;
-    d+=`L ${m+P} ${y+h} C ${m+P} ${y+h+s*P*1.6} ${m-P} ${y+h+s*P*1.6} ${m-P} ${y+h} L ${x} ${y+h} `}else d+=`L ${x} ${y+h} `;
-  const l=side(k,'l'); if(l){const f=l.i===k,o=Math.abs(R[l.i].x-l.p)<.1?1:-1,s=(f?l.d:-l.d)*o,m=y+h/2;
-    d+=`L ${x} ${m+P} C ${x+s*P*1.6} ${m+P} ${x+s*P*1.6} ${m-P} ${x} ${m-P} L ${x} ${y} `}else d+=`L ${x} ${y} `;
+  const {x,y,w,h}=R[k];
+  let d=`M ${x} ${y} `;
+
+  const t=side(k,'t');
+  if(t){
+    const f=t.i===k,o=Math.abs(R[t.i].y-t.p)<.1?1:-1;
+    d+=lh(x,x+w,y,(f?t.d:-t.d)*o);
+  }else d+=`L ${x+w} ${y} `;
+
+  const r=side(k,'r');
+  if(r){
+    const f=r.i===k,o=Math.abs(R[r.i].x+R[r.i].w-r.p)<.1?1:-1;
+    d+=lv(x+w,y,y+h,(f?r.d:-r.d)*o);
+  }else d+=`L ${x+w} ${y+h} `;
+
+  const b=side(k,'b');
+  if(b){
+    const f=b.i===k,o=Math.abs(R[b.i].y-b.p)<.1?1:-1,s=(f?b.d:-b.d)*o,m=x+w/2;
+    d+=`L ${m+P} ${y+h} C ${m+P} ${y+h+s*P*1.6} ${m-P} ${y+h+s*P*1.6} ${m-P} ${y+h} L ${x} ${y+h} `;
+  }else d+=`L ${x} ${y+h} `;
+
+  const l=side(k,'l');
+  if(l){
+    const f=l.i===k,o=Math.abs(R[l.i].x-l.p)<.1?1:-1,s=(f?l.d:-l.d)*o,m=y+h/2;
+    d+=`L ${x} ${m+P} C ${x+s*P*1.6} ${m+P} ${x+s*P*1.6} ${m-P} ${x} ${m-P} L ${x} ${y} `;
+  }else d+=`L ${x} ${y} `;
+
   return d+'Z';
 }
-function build(cont,vis){
+
+/* Пазл: прошлые куски сразу видны, текущий — скрыт для анимации */
+function build(cont,vis,animateIndex=-1){
   const ns='http://www.w3.org/2000/svg';
-  const svg=document.createElementNS(ns,'svg'); svg.setAttribute('viewBox','0 0 300 300');
+  const svg=document.createElementNS(ns,'svg');
+  svg.setAttribute('viewBox','0 0 300 300');
+
   const defs=document.createElementNS(ns,'defs');
-  const oc=document.createElementNS(ns,'clipPath'); oc.id=`o-${cont.id}`;
-  const or=document.createElementNS(ns,'rect'); or.setAttribute('width',300); or.setAttribute('height',300);
-  oc.appendChild(or); defs.appendChild(oc);
-  const pat=document.createElementNS(ns,'pattern'); pat.id=`p-${cont.id}`;
-  pat.setAttribute('patternUnits','userSpaceOnUse'); pat.setAttribute('width',300); pat.setAttribute('height',300);
-  const im=document.createElementNS(ns,'image'); im.setAttribute('href',IMG); im.setAttribute('width',300); im.setAttribute('height',300);
-  pat.appendChild(im); defs.appendChild(pat); svg.appendChild(defs);
+  const oc=document.createElementNS(ns,'clipPath');
+  oc.id=`o-${cont.id}`;
+
+  const or=document.createElementNS(ns,'rect');
+  or.setAttribute('width',300);
+  or.setAttribute('height',300);
+  oc.appendChild(or);
+  defs.appendChild(oc);
+
+  const pat=document.createElementNS(ns,'pattern');
+  pat.id=`p-${cont.id}`;
+  pat.setAttribute('patternUnits','userSpaceOnUse');
+  pat.setAttribute('width',300);
+  pat.setAttribute('height',300);
+
+  const im=document.createElementNS(ns,'image');
+  im.setAttribute('href',IMG);
+  im.setAttribute('width',300);
+  im.setAttribute('height',300);
+  pat.appendChild(im);
+  defs.appendChild(pat);
+  svg.appendChild(defs);
+
   R.forEach((_,k)=>{
     const d=path(k);
-    const cp=document.createElementNS(ns,'clipPath'); cp.id=`c-${cont.id}-${k}`;
-    const p=document.createElementNS(ns,'path'); p.setAttribute('d',d); cp.appendChild(p); defs.appendChild(cp);
-    const g=document.createElementNS(ns,'g'); g.setAttribute('clip-path',`url(#c-${cont.id}-${k})`);
-    const r=document.createElementNS(ns,'rect'); r.setAttribute('width',300); r.setAttribute('height',300);
-    r.setAttribute('fill',`url(#p-${cont.id})`); g.appendChild(r);
-    const o=document.createElementNS(ns,'path'); o.setAttribute('d',d); o.setAttribute('fill','none');
-    o.setAttribute('stroke','rgba(255,255,255,.18)'); g.appendChild(o);
-    const og=document.createElementNS(ns,'g'); og.setAttribute('clip-path',`url(#o-${cont.id})`); og.appendChild(g);
-    const w=document.createElementNS(ns,'g'); w.setAttribute('class','piece'); w.dataset.k=k; w.appendChild(og);
-    if(vis.includes(k))w.classList.add('in'); svg.appendChild(w);
+
+    const cp=document.createElementNS(ns,'clipPath');
+    cp.id=`c-${cont.id}-${k}`;
+
+    const p=document.createElementNS(ns,'path');
+    p.setAttribute('d',d);
+    cp.appendChild(p);
+    defs.appendChild(cp);
+
+    const g=document.createElementNS(ns,'g');
+    g.setAttribute('clip-path',`url(#c-${cont.id}-${k})`);
+
+    const r=document.createElementNS(ns,'rect');
+    r.setAttribute('width',300);
+    r.setAttribute('height',300);
+    r.setAttribute('fill',`url(#p-${cont.id})`);
+    g.appendChild(r);
+
+    const o=document.createElementNS(ns,'path');
+    o.setAttribute('d',d);
+    o.setAttribute('fill','none');
+    o.setAttribute('stroke','rgba(255,255,255,.18)');
+    g.appendChild(o);
+
+    const og=document.createElementNS(ns,'g');
+    og.setAttribute('clip-path',`url(#o-${cont.id})`);
+    og.appendChild(g);
+
+    const w=document.createElementNS(ns,'g');
+    w.setAttribute('class','piece');
+    w.dataset.k=k;
+    w.appendChild(og);
+
+    if(vis.includes(k)){
+      if(animateIndex!==-1 && k===animateIndex){
+        w.style.opacity='0';
+        w.style.transform='translate3d(0,0,-450px) rotateX(55deg) rotateY(35deg) scale(.45)';
+      }else{
+        w.style.opacity='1';
+        w.style.transform='none';
+        w.style.animation='none';
+        w.style.transition='none';
+      }
+    }
+
+    svg.appendChild(w);
   });
-  cont.innerHTML=''; cont.appendChild(svg);
+
+  cont.innerHTML='';
+  cont.appendChild(svg);
 }
-const fly=k=>{
-  const el=document.querySelector(`#pzGrid .piece[data-k="${k}"]`);
-  if(el)el.classList.add('in');
-  pieceSnd();
-};
 
 const $=id=>document.getElementById(id);
+
 function ask(){
   const q=Q[day];
+
   const title = q.qs?q.qs[0].q :
     q.t==='lock'?(q.final?'Финальный замок ❤️':'Замок на мосту влюблённых ❤️') :
     q.t==='morse'?'Расшифруй фразу ❤️' :
     q.t==='photohunt'?'Фотоохота ❤️' :
     q.t==='gift'?'Подарок за 6-й день 🎁' :
     q.t==='catch'?'Поймай сердечки ❤️' : 'Финальная коробка ❤️';
+
   $('qText').textContent=`${title} (${day+1}/${N})`;
   $('note').textContent='';
-  const s=$('stage'); s.innerHTML='';
+
+  const s=$('stage');
+  s.innerHTML='';
+
+  build($('pzGrid'),completedDays,-1);
+
   if(q.t==='q') quiz(s,q);
-  else if(q.t==='lock') lock(s, q.gold, q.final);
+  else if(q.t==='lock') lock(s,q.gold,q.final);
   else if(q.t==='morse') morse(s);
   else if(q.t==='photohunt') photoHunt(s);
   else if(q.t==='catch') catchIntro(s);
@@ -255,46 +367,69 @@ function ask(){
 
 function quiz(s,q){
   let idx=0;
-  const wrap=document.createElement('div');wrap.className='opts';s.appendChild(wrap);
+
+  const wrap=document.createElement('div');
+  wrap.className='opts';
+  s.appendChild(wrap);
+
   (function render(){
     const it=q.qs[idx];
     $('qText').textContent=`${it.q} (${idx+1}/${q.qs.length})`;
     wrap.innerHTML='';
+
     it.o.forEach((o,k)=>{
-      const b=document.createElement('button');b.className='opt';b.textContent=o;
+      const b=document.createElement('button');
+      b.className='opt';
+      b.textContent=o;
+
       b.onclick=()=>{
         [...wrap.children].forEach(c=>c.disabled=true);
+
         if(k===it.c){
-          b.classList.add('ok');idx++;
-          if(idx>=q.qs.length)setTimeout(win,600);else setTimeout(render,500);
+          b.classList.add('ok');
+          idx++;
+
+          if(idx>=q.qs.length)setTimeout(win,600);
+          else setTimeout(render,500);
         }else{
-          b.classList.add('no');wrap.children[it.c].classList.add('ok');
+          b.classList.add('no');
+          wrap.children[it.c].classList.add('ok');
           $('note').textContent='Неверно. Начинаем сначала ❤️';
-          setTimeout(()=>{idx=0;render()},1000);
+          setTimeout(()=>{
+            idx=0;
+            render();
+          },1000);
         }
       };
+
       wrap.appendChild(b);
     });
   })();
 }
 
-/* День 3: Морзе */
 function morse(s){
   const code='... -.-- / -- -. --- --. --- / ..- -- -. .. - / .- / -.. ..- / --. .-.. ..- .--. .. -';
+
   const box=document.createElement('div');
   box.className='morse';
   box.textContent=code;
+
   const hint=document.createElement('div');
   hint.style.cssText='font-size:.9rem;opacity:.9;margin-bottom:10px';
   hint.textContent='Расшифруй фразу и введи её (можно без знаков и заглавных):';
+
   const inp=document.createElement('input');
   inp.className='inp';
   inp.placeholder='Введи расшифровку...';
+
   const btn=document.createElement('button');
-  btn.className='btn'; btn.textContent='Проверить';
+  btn.className='btn';
+  btn.textContent='Проверить';
+
   btn.onclick=()=>{
     const v=inp.value.toLowerCase().replace(/[^а-яa-z\s]/g,'').replace(/\s+/g,' ').trim();
-    const ok = v.includes('сю') && v.includes('умн') && v.includes('ду') && v.includes('глуп');
+    const ok=v.includes('сю')&&v.includes('умн')&&v.includes('ду')&&v.includes('глуп');
+
     if(ok){
       inp.disabled=btn.disabled=true;
       $('note').textContent='Верно! ❤️';
@@ -303,12 +438,14 @@ function morse(s){
       $('note').textContent='Пока не то. Попробуй ещё раз ❤️';
     }
   };
+
   s.append(box,hint,inp,btn);
 }
 
 function photoHunt(s){
   const box=document.createElement('div');
   box.className='photoHunt';
+
   box.innerHTML=`<h3>Фотоохота ❤️</h3>
     <div style="margin-bottom:8px">В течение дня пришли мне:</div>
     <ol>
@@ -319,28 +456,49 @@ function photoHunt(s){
       <li>Что-нибудь розовое</li>
     </ol>
     <div style="margin-top:10px;opacity:.9">Когда я подтвержу, что всё получил — введи секретное слово 👇</div>`;
-  const inp=document.createElement('input');inp.className='inp';inp.placeholder='Секретное слово...';
-  const btn=document.createElement('button');btn.className='btn';btn.textContent='Проверить';
+
+  const inp=document.createElement('input');
+  inp.className='inp';
+  inp.placeholder='Секретное слово...';
+
+  const btn=document.createElement('button');
+  btn.className='btn';
+  btn.textContent='Проверить';
+
   btn.onclick=()=>{
     const v=inp.value.toLowerCase().replace(/\s+/g,'');
+
     if(v==='ду+сю'){
-      inp.disabled=btn.disabled=true;win();
-    }else $('note').textContent='Пока не то ❤️';
+      inp.disabled=btn.disabled=true;
+      win();
+    }else{
+      $('note').textContent='Пока не то ❤️';
+    }
   };
+
   s.append(box,inp,btn);
 }
 
 function gift(s,q){
-  const card=document.createElement('div');card.className='tcCard';
+  const card=document.createElement('div');
+  card.className='tcCard';
   card.innerHTML=`<div>${q.film} — ${q.season}</div><div class="tcTime">${q.time}</div><div>Этот тайм-код — про нас ❤️</div>`;
-  const btn=document.createElement('button');btn.className='btn';btn.textContent='Забрать пазл ❤️';
-  btn.onclick=()=>{btn.disabled=true;win()};
+
+  const btn=document.createElement('button');
+  btn.className='btn';
+  btn.textContent='Забрать пазл ❤️';
+  btn.onclick=()=>{
+    btn.disabled=true;
+    win();
+  };
+
   s.append(card,btn);
 }
 
 function catchIntro(s){
   const box=document.createElement('div');
   box.className='gameRules';
+
   box.innerHTML=`<h3>Поймай сердечки ❤️</h3>
     <ul style="padding-left:18px">
       <li>Нужно поймать <b>12 добрых сердечек</b>.</li>
@@ -348,74 +506,144 @@ function catchIntro(s){
       <li>Тёмные 🖤 ловить нельзя: <b>−1</b> и <b>−0.5 сек</b>.</li>
       <li>Сердечки двигаются и исчезают.</li>
     </ul>`;
+
   const btn=document.createElement('button');
-  btn.className='btn'; btn.textContent='Начать игру ❤️';
-  btn.onclick=()=>{ s.innerHTML=''; catchHearts(s); };
+  btn.className='btn';
+  btn.textContent='Начать игру ❤️';
+  btn.onclick=()=>{
+    s.innerHTML='';
+    catchHearts(s);
+  };
+
   s.append(box,btn);
 }
 
 function catchHearts(s){
-  const top=document.createElement('div');top.className='gameTop';
-  const score=document.createElement('span');score.textContent='Поймано: 0/12';
-  const timer=document.createElement('span');timer.textContent='12.0 с';
+  const top=document.createElement('div');
+  top.className='gameTop';
+
+  const score=document.createElement('span');
+  score.textContent='Поймано: 0/12';
+
+  const timer=document.createElement('span');
+  timer.textContent='12.0 с';
+
   top.append(score,timer);
-  const area=document.createElement('div');area.className='gameArea';
+
+  const area=document.createElement('div');
+  area.className='gameArea';
   s.append(top,area);
 
-  let caught=0, timeLeft=12, ended=false;
+  let caught=0,timeLeft=12,ended=false;
   const hearts=new Set();
 
   const spawn=()=>{
     if(ended||hearts.size>6)return;
+
     const h=document.createElement('div');
     h.className='heartObj';
+
     const bad=Math.random()<0.25;
     h.textContent=bad?'🖤':['❤️','💖','💕','💗'][Math.floor(Math.random()*4)];
+
     if(bad)h.classList.add('bad');
+
     h.style.left=(Math.random()*80+5)+'%';
     h.style.top=(Math.random()*75+5)+'%';
-    let vx=(Math.random()-0.5)*0.8, vy=(Math.random()-0.5)*0.8;
+
+    let vx=(Math.random()-0.5)*0.8;
+    let vy=(Math.random()-0.5)*0.8;
+
     const move=setInterval(()=>{
-      if(ended||!h.isConnected){clearInterval(move);return;}
-      let cx=parseFloat(h.style.left), cy=parseFloat(h.style.top);
-      cx+=vx; cy+=vy;
+      if(ended||!h.isConnected){
+        clearInterval(move);
+        return;
+      }
+
+      let cx=parseFloat(h.style.left);
+      let cy=parseFloat(h.style.top);
+
+      cx+=vx;
+      cy+=vy;
+
       if(cx<3||cx>92)vx*=-1;
       if(cy<3||cy>85)vy*=-1;
-      h.style.left=cx+'%'; h.style.top=cy+'%';
+
+      h.style.left=cx+'%';
+      h.style.top=cy+'%';
     },60);
+
     h.onclick=()=>{
       if(ended)return;
-      clearInterval(move);h.remove();hearts.delete(h);
-      if(bad){caught=Math.max(0,caught-1);timeLeft=Math.max(0,timeLeft-0.5);badSnd();}
-      else{caught++;heartSnd();}
+
+      clearInterval(move);
+      h.remove();
+      hearts.delete(h);
+
+      if(bad){
+        caught=Math.max(0,caught-1);
+        timeLeft=Math.max(0,timeLeft-0.5);
+        badSnd();
+      }else{
+        caught++;
+        heartSnd();
+      }
+
       score.textContent=`Поймано: ${caught}/12`;
-      if(caught>=12){ended=true;clearInterval(iv);clearInterval(spawnIv);win();}
+
+      if(caught>=12){
+        ended=true;
+        clearInterval(iv);
+        clearInterval(spawnIv);
+        win();
+      }
     };
+
     hearts.add(h);
     area.appendChild(h);
-    setTimeout(()=>{if(h.isConnected){h.remove();hearts.delete(h);}},4000);
+
+    setTimeout(()=>{
+      if(h.isConnected){
+        h.remove();
+        hearts.delete(h);
+      }
+    },4000);
   };
+
   const spawnIv=setInterval(spawn,400);
+
   const iv=setInterval(()=>{
     timeLeft-=0.1;
     timer.textContent=Math.max(0,timeLeft).toFixed(1)+' с';
+
     if(timeLeft<=0){
-      clearInterval(iv);clearInterval(spawnIv);
+      clearInterval(iv);
+      clearInterval(spawnIv);
+
       if(!ended){
-        ended=true; area.innerHTML='';
+        ended=true;
+        area.innerHTML='';
         $('note').textContent='Не успела ❤️ Попробуй ещё раз!';
+
         const retry=document.createElement('button');
-        retry.className='btn';retry.textContent='Ещё раз ❤️';
-        retry.onclick=()=>{s.innerHTML='';catchIntro(s);};
+        retry.className='btn';
+        retry.textContent='Ещё раз ❤️';
+        retry.onclick=()=>{
+          s.innerHTML='';
+          catchIntro(s);
+        };
+
         s.appendChild(retry);
       }
     }
   },100);
+
   spawn();
 }
 
-function lock(s, gold=false, final=false){
+function lock(s,gold=false,final=false){
   let solvedLock=false;
+
   if(final){
     const info=document.createElement('div');
     info.className='gameRules';
@@ -423,17 +651,24 @@ function lock(s, gold=false, final=false){
       <div>Последний код у меня. <b>Я скажу его лично при встрече</b> ❤️</div>`;
     s.appendChild(info);
   }
-  const wrap=document.createElement('div');wrap.className='lockArea';
+
+  const wrap=document.createElement('div');
+  wrap.className='lockArea';
+
   const ns='http://www.w3.org/2000/svg';
-  const grad = gold
+
+  const grad=gold
     ? `<radialGradient id="hg" cx="35%" cy="30%" r="70%">
         <stop offset="0%" stop-color="#fff3b0"/><stop offset="55%" stop-color="#d4a037"/>
         <stop offset="100%" stop-color="#7a5400"/></radialGradient>`
     : `<radialGradient id="hg" cx="35%" cy="30%" r="70%">
         <stop offset="0%" stop-color="#ff5a6e"/><stop offset="55%" stop-color="#c90f24"/>
         <stop offset="100%" stop-color="#5a0010"/></radialGradient>`;
+
   const lockSvg=document.createElementNS(ns,'svg');
-  lockSvg.setAttribute('class','lockSvg');lockSvg.setAttribute('viewBox','0 0 200 240');
+  lockSvg.setAttribute('class','lockSvg');
+  lockSvg.setAttribute('viewBox','0 0 200 240');
+
   lockSvg.innerHTML=`<defs>${grad}</defs>
     <g class="shackle">
       <path d="M55 110 V70 A45 45 0 0 1 145 70 V110" fill="none" stroke="#cfd6de" stroke-width="18" stroke-linecap="round"/>
@@ -443,8 +678,11 @@ function lock(s, gold=false, final=false){
     <ellipse cx="68" cy="88" rx="20" ry="10" fill="#fff" opacity=".35" transform="rotate(-25 68 88)"/>
     <circle cx="100" cy="145" r="8" fill="#140306"/><rect x="96" y="148" width="8" height="18" rx="3" fill="#140306"/>
     <text x="100" y="175" text-anchor="middle" fill="#fff" font-size="12" font-style="italic" font-family="Georgia,serif" opacity=".95">Ду + Сю</text>`;
+
   const keySvg=document.createElementNS(ns,'svg');
-  keySvg.setAttribute('class','keySvg');keySvg.setAttribute('viewBox','0 0 200 240');
+  keySvg.setAttribute('class','keySvg');
+  keySvg.setAttribute('viewBox','0 0 200 240');
+
   keySvg.innerHTML=`<defs><linearGradient id="kg" x1="0" y1="0" x2="1" y2="1">
     <stop offset="0%" stop-color="#f5f7fa"/><stop offset="100%" stop-color="#8d97a3"/></linearGradient></defs>
     <g class="keyG" style="transform-origin:100px 145px">
@@ -455,62 +693,129 @@ function lock(s, gold=false, final=false){
         <rect x="4" y="-22" width="10" height="6" fill="#b8c2cc"/>
       </g>
     </g>`;
-  const panel=document.createElement('div');panel.className='panel';
-  const dials=document.createElement('div');dials.className='dials';
+
+  const panel=document.createElement('div');
+  panel.className='panel';
+
+  const dials=document.createElement('div');
+  dials.className='dials';
+
   for(let i=0;i<3;i++){
-    const c=document.createElement('div');c.className='dial-col';
-    const up=document.createElement('button');up.className='dbtn';up.textContent='▲';
-    const dw=document.createElement('div');dw.className='dial-wrap';
-    const dl=document.createElement('div');dl.className='dial';dl.textContent='0';
+    const c=document.createElement('div');
+    c.className='dial-col';
+
+    const up=document.createElement('button');
+    up.className='dbtn';
+    up.textContent='▲';
+
+    const dw=document.createElement('div');
+    dw.className='dial-wrap';
+
+    const dl=document.createElement('div');
+    dl.className='dial';
+    dl.textContent='0';
+
     dw.appendChild(dl);
-    const dn=document.createElement('button');dn.className='dbtn';dn.textContent='▼';
-    up.onclick=()=>turn(i,1);dn.onclick=()=>turn(i,-1);
-    c.append(up,dw,dn);dials.appendChild(c);
+
+    const dn=document.createElement('button');
+    dn.className='dbtn';
+    dn.textContent='▼';
+
+    up.onclick=()=>turn(i,1);
+    dn.onclick=()=>turn(i,-1);
+
+    c.append(up,dw,dn);
+    dials.appendChild(c);
   }
-  const ok=document.createElement('button');ok.className='confirm';ok.textContent='Подтвердить';
+
+  const ok=document.createElement('button');
+  ok.className='confirm';
+  ok.textContent='Подтвердить';
   ok.onclick=check;
+
   panel.append(dials,ok);
-  wrap.append(lockSvg,keySvg,panel); s.appendChild(wrap);
+  wrap.append(lockSvg,keySvg,panel);
+  s.appendChild(wrap);
 
   function turn(i,d){
     if(solvedLock)return;
+
     const ds=wrap.querySelectorAll('.dial');
     ds[i].textContent=(+ds[i].textContent+d+10)%10;
     ds[i].style.transform=`rotateX(${(+ds[i].dataset.r||0)+d*360}deg)`;
     ds[i].dataset.r=(+ds[i].dataset.r||0)+d*360;
   }
+
   lockSvg.onclick=()=>{
-    if(solvedLock)return; click();
-    lockSvg.classList.add('gone'); panel.classList.add('show');
+    if(solvedLock)return;
+    click();
+    lockSvg.classList.add('gone');
+    panel.classList.add('show');
   };
+
   function check(){
     if(solvedLock)return;
+
     const val=[...wrap.querySelectorAll('.dial')].map(d=>+d.textContent).join('');
-    if(val!==CODE.join('')){click();return $('note').textContent='Неверный код ❤️';}
-    solvedLock=true;panel.classList.remove('show');lockSvg.classList.remove('gone');
-    const keyG=wrap.querySelector('.keyG'),sh=wrap.querySelector('.shackle');
-    keyG.classList.add('show');insert();
-    setTimeout(()=>{keyG.classList.add('turn');turn();sh.classList.add('open')},900);
-    setTimeout(()=>{keyG.classList.add('hide');open();win()},1700);
+
+    if(val!==CODE.join('')){
+      click();
+      return $('note').textContent='Неверный код ❤️';
+    }
+
+    solvedLock=true;
+    panel.classList.remove('show');
+    lockSvg.classList.remove('gone');
+
+    const keyG=wrap.querySelector('.keyG');
+    const sh=wrap.querySelector('.shackle');
+
+    keyG.classList.add('show');
+    insert();
+
+    setTimeout(()=>{
+      keyG.classList.add('turn');
+      turn();
+      sh.classList.add('open');
+    },900);
+
+    setTimeout(()=>{
+      keyG.classList.add('hide');
+      open();
+      win();
+    },1700);
   }
 }
 
+/* Победа: сохраняем прогресс, старые куски остаются, новый прилетает */
 function win(){
-  if(day < 0 || day >= N) return;
+  if(day<0||day>=N||completedDays.includes(day))return;
 
-  if(!completedDays.includes(day)){
-    completedDays.push(day);
-    completedDays.sort((a,b)=>a-b);
-    saveProgress();
-  }
+  completedDays.push(day);
+  completedDays=[...new Set(completedDays)].sort((a,b)=>a-b);
+  saveProgress();
 
   $('note').textContent='День пройден! ❤️';
+
   const s=$('stage');
   s.innerHTML='';
 
-  // Показываем все фрагменты, полученные за предыдущие дни.
-  build($('pzGrid'), completedDays);
-  pieceSnd();
+  /* Все сохранённые кусочки строятся один раз; текущий пока скрыт */
+  build($('pzGrid'),completedDays,day);
+
+  /* Даём браузеру отрисовать скрытый кусочек, затем запускаем анимацию */
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    const el=document.querySelector(`#pzGrid .piece[data-k="${day}"]`);
+
+    if(el){
+      el.style.opacity='';
+      el.style.transform='';
+      el.style.animation='';
+      el.style.transition='';
+      el.classList.add('in');
+      pieceSnd();
+    }
+  }));
 
   if(day===N-1){
     const btn=document.createElement('button');
@@ -519,75 +824,67 @@ function win(){
     btn.onclick=()=>finish();
     s.appendChild(btn);
   }else{
-    showWaiting();
+    /* Не пересоздаём пазл — иначе анимируемый фрагмент исчезнет */
+    showWaiting(true);
   }
 }
 
 function finish(){
   $('scrQuiz').classList.add('hidden');
   $('scrEnd').classList.remove('hidden');
+
   build($('pzFinal'),R.map((_,i)=>i));
   pieceSnd();
 
   const slot=$('giftSlot');
   slot.innerHTML='';
+
   const btn=document.createElement('button');
   btn.className='btn';
   btn.textContent='Открыть подарок 🎁';
+
   btn.onclick=()=>{
     btn.disabled=true;
     open();
+
     const card=document.createElement('div');
     card.className='goldenCard';
+
     card.innerHTML=`
       <div class="logo">ЗОЛОТОЕ ЯБЛОКО</div>
       <div class="giftBig">🎁</div>
       <h2>Твой подарок — карта в «Золотое Яблоко»</h2>
       <p>Покажи этот экран мне — и получишь всё лично ❤️</p>`;
+
     slot.appendChild(card);
     setTimeout(()=>card.classList.add('show'),50);
     pieceSnd();
   };
+
   slot.appendChild(btn);
 }
 
-/* === СОХРАНЕНИЕ ПРОГРЕССА И РАСПИСАНИЕ === */
-const PROGRESS_KEY='sevenDaysLoveProgress_v1';
-let completedDays=[];
-let scheduleTimer=null;
-
-function loadProgress(){
-  try{
-    const saved=JSON.parse(localStorage.getItem(PROGRESS_KEY)||'[]');
-    completedDays=Array.isArray(saved)
-      ? [...new Set(saved.filter(n=>Number.isInteger(n)&&n>=0&&n<N))]
-      : [];
-  }catch(e){
-    completedDays=[];
-  }
-}
-
-function saveProgress(){
-  try{
-    localStorage.setItem(PROGRESS_KEY,JSON.stringify(completedDays));
-  }catch(e){
-    // Если хранилище недоступно, игра продолжит работать в этой вкладке.
-  }
-}
-
-function showWaiting(){
+/* Показ ожидания: все пройденные куски без анимации */
+function showWaiting(skipBuild=false){
   const next=day+1;
+
   $('note').textContent='День пройден! ❤️';
   $('qText').textContent=next<N
     ? `День ${day+1} из ${N} пройден ❤️`
     : 'Все дни пройдены ❤️';
+
   $('stage').innerHTML='';
+
+  /* При победе пазл уже построен: не удаляем кусочек во время анимации */
+  if(!skipBuild)build($('pzGrid'),completedDays,-1);
 
   const info=document.createElement('div');
   info.className='gameRules';
+
   info.innerHTML=next<N
     ? `Ты всё сделала на сегодня ❤️<br>Следующий день откроется <b>завтра в 03:00 по Москве</b>.`
     : 'Все семь дней пройдены. Можно открыть финал ❤️';
+
   $('stage').appendChild(info);
 
   if(next>=N){
@@ -601,55 +898,47 @@ function showWaiting(){
 
 function checkSchedule(){
   const available=dayIndex();
+
   if(available<0)return;
 
   if(day<available){
     day=available;
 
-    if(completedDays.includes(day)){
-      showWaiting();
-    }else{
-      ask();
-    }
+    if(completedDays.includes(day))showWaiting();
+    else ask();
   }
 }
 
-function boot(){
-  loadProgress();
+let scheduleTimer=null;
 
+function boot(){
   $('scrRules').classList.add('hidden');
   $('scrQuiz').classList.remove('hidden');
 
-  // Восстанавливаем все ранее собранные кусочки пазла.
-  build($('pzGrid'),completedDays);
+  loadProgress();
 
   const available=dayIndex();
 
   if(available===-1){
     day=-1;
+
     $('qText').textContent='Ещё не время ❤️';
     $('stage').innerHTML='<div class="gameRules">Возвращайся <b>25 декабря в 3:00 по Москве</b> ❤️</div>';
+
+    build($('pzGrid'),completedDays,-1);
   }else{
     day=available;
 
-    if(completedDays.includes(day)){
-      if(day===N-1){
-        finish();
-      }else{
-        showWaiting();
-      }
-    }else{
-      ask();
-    }
+    if(completedDays.includes(day))showWaiting();
+    else ask();
   }
 
   if(scheduleTimer)clearInterval(scheduleTimer);
   scheduleTimer=setInterval(checkSchedule,5000);
 }
 
-// Если сайт долго был в фоне, проверяем расписание при возвращении.
 document.addEventListener('visibilitychange',()=>{
-  if(!document.hidden) checkSchedule();
+  if(!document.hidden)checkSchedule();
 });
 
 window.addEventListener('pageshow',checkSchedule);
